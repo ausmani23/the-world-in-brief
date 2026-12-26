@@ -29,7 +29,8 @@ The same workflow runs `reader.py` immediately before the briefing. It:
 1. **Fetches** the last 7 days from ~60 feeds in six groups (journals, political economy, punishment/criminal justice, contrarian-and-smart across the spectrum, social science and methods, world/China/South Asia). The list is `READER_FEEDS` in `reader.py`.
 2. **Scores** every piece it hasn't scored before with Claude Sonnet, reading up to ~1,500 words of the body. Four dimensions, each 0-10, summed: *argument*, *relevance*, *rigor*, *durability*. Podcast notices, promos, link lists, paywall stubs, poetry and letters are disqualified outright. The rubric and reader profile are constants at the top of `reader.py` — edit them and bump `RUBRIC_VERSION` so old scores are discarded.
 3. **Selects** exactly 5 from everything unsaved in the rolling 7-day pool: highest score first, at most 1 per source per day and 2 per source per week (so no single high-volume source can dominate).
-4. **Saves** each to Instapaper via the Simple API and records the day's picks in `cache/reader_state.json`, which `briefing.py` reads to render the "Worth Your Time" section.
+4. **Links papers directly**: a pick that is just a blog summary of a paper is replaced by the paper itself, once verified, preferring a free version (`papers.py`). Posts with their own argument are kept.
+5. **Saves** each to Instapaper via the Simple API and records the day's picks in `cache/reader_state.json`, which `briefing.py` reads to render the "Worth Your Time" section.
 
 State (`scores`, `saved`, `picks`) persists across runs via the same GitHub artifact as the briefing cache. A second run on the same day is a no-op. Scores are cached, so a piece is only ever read once.
 

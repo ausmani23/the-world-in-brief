@@ -32,6 +32,7 @@ import anthropic
 # runs its load_dotenv() and logging.basicConfig — same env applies.
 import briefing
 from briefing import utcnow, fetch_headlines, CACHE_DIR, ARTICLE_UA
+from papers import resolve_paper
 
 log = logging.getLogger("reader")
 
@@ -542,6 +543,18 @@ def run(dry_run=False, limit=None):
     if len(picks) < PICKS_PER_DAY:
         log.warning(f"Only {len(picks)} eligible picks (wanted {PICKS_PER_DAY})")
 
+    # A pick that merely summarises a paper becomes the paper. `post_url` keeps
+    # the blog URL, which stays the key in state["saved"].
+    sent = set(state["saved"]) | {s["paper_url"] for s in state["saved"].values()
+                                  if s.get("paper_url")}
+    for i, p in enumerate(picks):
+        paper = resolve_paper(p, client)
+        if paper["url"] != p["url"] and canonical_url(paper["url"]) in sent:
+            log.info(f"  paper already sent, keeping the post: {p['title'][:60]}")
+            continue
+        picks[i] = paper
+        sent.add(canonical_url(paper["url"]))
+
     if dry_run:
         log.info("Dry run — nothing sent to Instapaper, picks not recorded.")
         return
@@ -549,10 +562,13 @@ def run(dry_run=False, limit=None):
     saved = []
     for p in picks:
         if instapaper_add(p["url"], p["title"]):
-            state["saved"][p["url"]] = {
+            record = {
                 "date": today, "source": p["source"],
-                "title_key": title_key(p["source"], p["title"]),
+                "title_key": title_key(p["source"], p.get("post_title") or p["title"]),
             }
+            if p.get("post_url"):
+                record["paper_url"] = canonical_url(p["url"])
+            state["saved"][p.get("post_url") or p["url"]] = record
             saved.append(p)
             state["picks"][today] = saved
             save_state(state)   # flush after each success — no duplicates on crash

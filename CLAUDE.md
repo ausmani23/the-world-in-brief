@@ -42,7 +42,8 @@ There are no tests or linting configured. Verify with `python -m py_compile brie
 2. **Canonicalise + dedup**: `canonical_url` strips tracking params; skip anything in `state["saved"]` (by URL or `(source, title)`), reuse cached scores.
 3. **Score** each new piece once with `claude-sonnet-5` (effort low, cached system prompt, 6 threads). Body = feed content if ≥400 words, else `fetch_body` (uncached trafilatura), else summary marked `thin`. Rubric: `argument`, `relevance`, `rigor`, `durability` (0-10 each, summed via `WEIGHTS`); `disqualified` zeroes the score.
 4. **Select** exactly `PICKS_PER_DAY` from the rolling 7-day pool: highest total, newest tiebreak, max 1 per source per day and 2 per source per week.
-5. **Save** via Instapaper Simple API (`/api/authenticate` at startup, `/api/add` per pick, 201 = saved); state flushed after each success.
+5. **Paper links** (`papers.resolve_paper`): a pick that is a short blog post mainly summarising a paper is swapped for the paper (URL, title, blurb, `byline`). `source` stays the blog, so caps are unaffected, and `state["saved"]` stays keyed by the post URL with `paper_url` alongside. Precision-first: the URL must be linked from the post (or from an author page it links), its text must match the abstract the post quotes, and Claude must judge the post a summary; otherwise the post is kept. Paywalled papers go to a free version when OpenAlex/Crossref list one.
+6. **Save** via Instapaper Simple API (`/api/authenticate` at startup, `/api/add` per pick, 201 = saved); state flushed after each success.
 
 State: `cache/reader_state.json` = `{scores, saved, picks}` with pruning on load. `picks[today]` already present ⇒ the run is a no-op.
 

@@ -939,7 +939,8 @@ def render_footnotes(footnotes):
 def render_body(sentences):
     """
     Render sentences list into HTML, converting [N] markers to
-    superscript footnote anchors.
+    superscript footnote anchors. Adjacent markers share one superscript,
+    comma-separated: [3][4] -> 3,4 (not 34).
     """
     import re
     if not sentences:
@@ -947,10 +948,11 @@ def render_body(sentences):
     parts = []
     for s in sentences:
         text = s.get("text", "")
-        # Replace [N] with superscript
+        # Replace each run of [N] markers with one superscript
         text = re.sub(
-            r'\[(\d+)\]',
-            r'<sup style="font-size:9px;color:#cc0000;font-family:Arial,sans-serif;">\1</sup>',
+            r'\[\d+\](?:[\s,]*\[\d+\])*',
+            lambda m: '<sup style="font-size:9px;color:#cc0000;font-family:Arial,sans-serif;">'
+                      + ",".join(re.findall(r'\d+', m.group(0))) + '</sup>',
             text
         )
         parts.append(text)
@@ -968,7 +970,7 @@ def render_reader_section(picks):
         n = i + 1
         url = it.get("url") or "#"
         title = it.get("title", "")
-        source = it.get("source", "")
+        source = it.get("byline") or it.get("source", "")  # byline: paper picks (papers.py)
         reason = it.get("reason", "")
         is_last = i == len(picks) - 1
         border = "" if is_last else "border-bottom:1px solid #e8e8e8;"
