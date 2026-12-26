@@ -2,7 +2,10 @@ name: Daily News Briefing
 
 on:
   schedule:
-    - cron: '30 16 * * *'  # 12:30pm EDT (UTC-4); mornings are sacred — never before noon ET. Change to '30 17 * * *' in November when clocks go back to EST.
+    # GitHub cron is always UTC and ignores daylight saving. 17:30 UTC is
+    # 12:30pm Eastern in winter (EST) and 1:30pm Eastern in summer (EDT), so it is
+    # never before noon and needs no seasonal change. Do not go below 17:00 UTC.
+    - cron: '30 17 * * *'
   workflow_dispatch:
     inputs:
       mode:

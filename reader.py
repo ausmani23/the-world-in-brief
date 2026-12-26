@@ -5,7 +5,8 @@ Reader — a daily Instapaper queue, companion to The World in Brief.
 Every day: pull the last 7 days from a wide set of essay sites and Substacks,
 score every piece Sonnet hasn't already scored on a four-dimension rubric tuned
 to the reader's interests, pick the top 5 (never re-saving a URL, at most one
-per source per day and two per source per week), and push them to Instapaper.
+per source per day and two per source per week, one for the sources listed in
+SOURCE_WEEKLY_CAPS), and push them to Instapaper.
 Today's picks are also written into cache/reader_state.json, where briefing.py
 finds them and renders a "Worth Your Time" section in the daily email.
 
@@ -42,13 +43,17 @@ HOURS_BACK              = 24 * 7   # fetch window
 WINDOW_DAYS             = 7        # a piece competes for 7 days after publication
 PICKS_PER_DAY           = 5
 MAX_PER_SOURCE_PER_DAY  = 1
-MAX_PER_SOURCE_PER_WEEK = 2
+MAX_PER_SOURCE_PER_WEEK = 2        # default; exceptions in SOURCE_WEEKLY_CAPS
+SOURCE_WEEKLY_CAPS      = {        # feed name (as in READER_FEEDS) -> picks per week
+    "Marginal Revolution": 1,      # a post swapped for its paper still counts here
+    "Michael Roberts":     1,
+}
 MIN_FEED_CONTENT_WORDS  = 400      # trust feed-supplied body only if this long
 BODY_MAX_WORDS          = 1500     # what the scorer reads
 BODY_FETCH_TIMEOUT      = 20
 SCORE_WORKERS           = 6
 SCORE_MODEL             = "claude-sonnet-5"
-RUBRIC_VERSION          = 1        # bump when the rubric/profile changes → rescores
+RUBRIC_VERSION          = 2        # bump when the rubric/profile changes → rescores
 SCORES_RETENTION_DAYS   = 14
 SAVED_RETENTION_DAYS    = 60
 PICKS_RETENTION_DAYS    = 14
@@ -188,9 +193,10 @@ RUBRIC = (
     "argument; poetry and fiction; letters to the editor; job postings.\n\n"
     "Return ONLY a JSON object, no markdown fences:\n"
     '{"argument": 0-10, "relevance": 0-10, "rigor": 0-10, "durability": 0-10, '
-    '"disqualified": true|false, "reason": "one sentence on what the piece argues '
-    'and what makes it worth, or not worth, reading — written as a neutral blurb, '
-    'never addressing or naming the reader"}'
+    '"disqualified": true|false, "reason": "one sentence"}\n\n'
+    "REASON is printed as the piece's blurb in a newsletter sent to other people. Describe "
+    "only the piece: what it argues or reports, and the evidence or form it uses. Never "
+    "mention a reader, anyone's interests, relevance or fit, these criteria, or the scores."
 )
 
 SYSTEM_PROMPT = READER_PROFILE + "\n\n" + RUBRIC
@@ -310,6 +316,25 @@ def body_for(item):
     fallback = content or item.get("summary") or ""
     return fallback, True
 
+# ── Language ──────────────────────────────────────────────────────────────────
+
+_ENGLISH_WORDS = frozenset(
+    "the of and to in is that for with was it as on by are this be from at which "
+    "not have has but his their they an or were who its".split())
+MIN_ENGLISH_SHARE = 0.10   # share in English prose is about 0.2-0.4, in other languages under 0.08
+
+def is_english(text):
+    """Judged on the whole text, so foreign names, words or quotations inside an
+    English piece do not matter. False if most letters are non-Latin, or if common
+    English words are rare. Under 40 words of Latin script: assumed English."""
+    letters = [c for c in text if c.isalpha()]
+    if letters and sum(ord(c) > 0x24F for c in letters) > len(letters) / 2:
+        return False
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    if len(words) < 40:
+        return True
+    return sum(w in _ENGLISH_WORDS for w in words) / len(words) >= MIN_ENGLISH_SHARE
+
 # ── Scoring ───────────────────────────────────────────────────────────────────
 
 def _parse_score_json(raw):
@@ -330,8 +355,12 @@ def _clamp(v):
 
 def score_item(client, item):
     """One Sonnet call. Returns a score record or None (transient failure —
-    the item stays unscored and is retried on the next run)."""
+    the item stays unscored and is retried on the next run). A piece not in
+    English is recorded as disqualified without calling Sonnet."""
     body, thin = body_for(item)
+    if not is_english(f"{item['title']}\n{body}"):
+        log.info(f"  not in English, skipped: [{item['source']}] {item['title'][:60]}")
+        return _record(item, dict.fromkeys(WEIGHTS, 0), True, thin, "Not in English.")
     note = ("NOTE: only an excerpt or summary is available; judge what is here.\n"
             if thin else "")
     user = (
@@ -362,7 +391,10 @@ def score_item(client, item):
         log.warning(f"  unparseable score for {item['title'][:60]}: {e}")
         return None
     dims = {k: _clamp(data.get(k)) for k in WEIGHTS}
-    disqualified = bool(data.get("disqualified"))
+    return _record(item, dims, bool(data.get("disqualified")), thin,
+                   str(data.get("reason", "")).strip())
+
+def _record(item, dims, disqualified, thin, reason):
     total = 0.0 if disqualified else sum(WEIGHTS[k] * dims[k] for k in WEIGHTS)
     return {
         "title":          item["title"],
@@ -376,7 +408,7 @@ def score_item(client, item):
         "dims":           dims,
         "disqualified":   disqualified,
         "thin":           thin,
-        "reason":         str(data.get("reason", "")).strip(),
+        "reason":         reason,
     }
 
 def score_items(items, state, client):
@@ -434,7 +466,7 @@ def select_picks(state, today):
         src = rec["source"]
         if taken_today.get(src, 0) >= MAX_PER_SOURCE_PER_DAY:
             continue
-        if saved_by_source.get(src, 0) >= MAX_PER_SOURCE_PER_WEEK:
+        if saved_by_source.get(src, 0) >= SOURCE_WEEKLY_CAPS.get(src, MAX_PER_SOURCE_PER_WEEK):
             continue
         picks.append({
             "url":    url,

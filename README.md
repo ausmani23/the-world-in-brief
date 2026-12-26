@@ -27,8 +27,8 @@ The exact source list lives in `briefing.py` — `RSS_FEEDS`, `SCRAPE_SOURCES`, 
 The same workflow runs `reader.py` immediately before the briefing. It:
 
 1. **Fetches** the last 7 days from ~60 feeds in six groups (journals, political economy, punishment/criminal justice, contrarian-and-smart across the spectrum, social science and methods, world/China/South Asia). The list is `READER_FEEDS` in `reader.py`.
-2. **Scores** every piece it hasn't scored before with Claude Sonnet, reading up to ~1,500 words of the body. Four dimensions, each 0-10, summed: *argument*, *relevance*, *rigor*, *durability*. Podcast notices, promos, link lists, paywall stubs, poetry and letters are disqualified outright. The rubric and reader profile are constants at the top of `reader.py` — edit them and bump `RUBRIC_VERSION` so old scores are discarded.
-3. **Selects** exactly 5 from everything unsaved in the rolling 7-day pool: highest score first, at most 1 per source per day and 2 per source per week (so no single high-volume source can dominate).
+2. **Scores** every piece it hasn't scored before with Claude Sonnet, reading up to ~1,500 words of the body. Four dimensions, each 0-10, summed: *argument*, *relevance*, *rigor*, *durability*. Podcast notices, promos, link lists, paywall stubs, poetry and letters are disqualified outright; pieces not in English are skipped before scoring. The rubric and reader profile are constants at the top of `reader.py` — edit them and bump `RUBRIC_VERSION` so old scores are discarded.
+3. **Selects** exactly 5 from everything unsaved in the rolling 7-day pool: highest score first, at most 1 per source per day and 2 per source per week, or 1 for the feeds in `SOURCE_WEEKLY_CAPS` (Marginal Revolution, Michael Roberts) (so no single high-volume source can dominate).
 4. **Links papers directly**: a pick that is just a blog summary of a paper is replaced by the paper itself, once verified, preferring a free version (`papers.py`). Posts with their own argument are kept.
 5. **Saves** each to Instapaper via the Simple API and records the day's picks in `cache/reader_state.json`, which `briefing.py` reads to render the "Worth Your Time" section.
 
@@ -69,9 +69,9 @@ In GitHub Actions these are stored as repository secrets.
 
 | Workflow | Cron (UTC) | Local |
 |---|---|---|
-| Daily briefing (reader + briefing) | `30 16 * * *` | 12:30pm EDT |
+| Daily briefing (reader + briefing) | `30 17 * * *` | 12:30pm EST / 1:30pm EDT |
 
-DST shift: when clocks go back in November, bump the cron up an hour (`30 16` → `30 17`). When they go forward in March, revert.
+GitHub cron is always UTC. 17:30 UTC is after noon Eastern all year, so no seasonal change is needed.
 
 To trigger a manual run: **Actions** → **Daily News Briefing** → **Run workflow**. The `mode` input — `test` sends the email to `EMAIL_DEV` only and runs the reader as a dry run (nothing sent to Instapaper); `production` sends to the real list and saves to Instapaper.
 
